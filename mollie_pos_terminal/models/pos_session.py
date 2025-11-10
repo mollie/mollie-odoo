@@ -11,7 +11,7 @@ class PosSession(models.Model):
         for payment, aml in payment_aml.items():
             if payment and payment.payment_method_id.use_payment_terminal == 'mollie':
                 for line in aml.move_id.line_ids:
-                    line.name = line.name + ' - ' + payment.pos_order_id.pos_reference
+                    line.name = line.name + ' - ' + payment.pos_order_id.pos_reference if payment.pos_order_id.pos_reference else ""
         return payment_aml
 
     @api.model
