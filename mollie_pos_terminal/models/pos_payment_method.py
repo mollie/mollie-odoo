@@ -87,8 +87,14 @@ class PosPaymentMethod(models.Model):
         self.ensure_one()
         self._check_mollie_access_right()
         # sudo: the API key is restricted to base.group_system.
-        payment = self.sudo().mollie_payment_provider_id.with_context(mollie_pos=True)._send_api_request(
-            "GET", f"/payments/{payment_id}", params={"embed": "refunds"})
+        provider = self.sudo().mollie_payment_provider_id.with_context(mollie_pos=True)
+        payment = provider._send_api_request("GET", f"/payments/{payment_id}")
+
+        # Its refunds, for the payment log, when it has some (`_links.refunds`, as Mollie's own `hasRefunds`
+        # checks). Not with ?embed=refunds: live Mollie answers 404 to it while a terminal payment is open.
+        if payment.get('_links', {}).get('refunds'):
+            refunds = provider._send_api_request("GET", f"/payments/{payment_id}/refunds")
+            payment['_embedded'] = refunds['_embedded']
         self.env['mollie.pos.terminal.payments'].sudo()._mollie_update(payment)
         return payment
 

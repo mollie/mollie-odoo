@@ -1,6 +1,6 @@
 {
     'name': 'Mollie POS Terminal',
-    'version': '20.0.1.0.0',
+    'version': '20.0.1.0.1',
     'summary': 'Connect your POS with Mollie terminals',
     'author': 'Mollie',
     'maintainer': 'Droggol Infotech Private Limited',
