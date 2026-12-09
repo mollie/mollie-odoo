@@ -7,7 +7,7 @@ import requests
 from datetime import datetime
 from werkzeug import urls
 
-from odoo import _, fields, models, tools
+from odoo import SUPERUSER_ID, _, fields, models, tools
 from odoo.exceptions import UserError
 
 
@@ -293,3 +293,70 @@ class AccountBankStatementLine(models.Model):
     mollie_balance_json_info = fields.Char()
     mollie_transaction_id = fields.Char()
     mollie_queue_id = fields.Many2one('mollie.transaction.queue', string='Mollie Queue', index=True)
+
+    def _end_to_end_uuid(self, st_move_ids, account_ids):
+        """ Also match POS payments: the line's Mollie id (tr_ payment, re_ refund) is the pos.payment
+        transaction_id, and the line is matched with the account.payment the POS created for its order
+        (session closing or invoice), partially as one payment covers the whole session. """
+        processed_st_line_ids = super()._end_to_end_uuid(st_move_ids, account_ids)
+
+        # Mollie POS (pos_mollie) isn't installed
+        if 'pos.payment.method' not in self.env or 'mollie_terminal_id' not in self.env['pos.payment.method']._fields:
+            return processed_st_line_ids
+
+        # Only the lines balance sync created: other bank feeds and terminals have transaction ids too
+        st_lines = self.filtered(
+            lambda line: line.mollie_queue_id and line.transaction_uuid and line.id not in processed_st_line_ids
+        )
+
+        pos_payments_by_id = self.env['pos.payment'].sudo().search(
+            [('transaction_id', 'in', st_lines.mapped('transaction_uuid'))]
+        ).grouped('transaction_id')
+
+        for st_line in st_lines:
+            pos_payment = pos_payments_by_id.get(st_line.transaction_uuid)
+            if not pos_payment:
+                continue
+            # A POS line waits for its session, keep it away from Odoo's next matching rules
+            processed_st_line_ids.add(st_line.id)
+
+            pos_payment = pos_payment[:1]
+            # A payment comes in, a refund goes out
+            payment_type = 'inbound' if st_line.amount > 0 else 'outbound'
+            payments = self._mollie_get_pos_account_payments(pos_payment).filtered(
+                lambda p: p.pos_payment_method_id == pos_payment.payment_method_id and p.payment_type == payment_type
+            )
+            # The bank line settles the payment's open line on the outstanding account
+            amls = payments.move_id.line_ids.filtered(
+                lambda l: l.account_id == l.payment_id.outstanding_account_id and not l.reconciled
+            )
+            if amls:
+                # A session can have several payments for one method: take their open lines in turn until the
+                # bank amount is covered, and never write off a difference on a session total.
+                st_line.with_company(st_line.company_id).with_user(SUPERUSER_ID).with_context(
+                    stop_reco_at_first_partial=True,
+                    skip_payment_tolerance=True,
+                ).set_line_bank_statement_line(amls.ids)
+        return processed_st_line_ids
+
+    def _mollie_get_pos_account_payments(self, pos_payment):
+        """ Return the account.payment records holding the money of a POS payment """
+        order = pos_payment.pos_order_id
+        session = pos_payment.session_id
+
+        # Case 1: the order isn't invoiced.
+        # Its money is in the payment of its session closing entry. None when Odoo left the order out of the
+        # closing (all quantities 0, e.g. paid by card and given back in cash): the line stays open for the accountant.
+        if not order.is_singly_invoiced:
+            return order.account_move._get_reconciled_payments()
+
+        # Case 2: the order was invoiced while its session was open.
+        # The invoice got a payment of its own.
+        invoice_payments = order.account_move._get_reconciled_payments()
+        if invoice_payments:
+            return invoice_payments
+
+        # Case 3: the order was invoiced after its session was closed.
+        # Odoo took it out of the closing entry with a reversal, no payment was created:
+        # its money stays in the payment of the session closing entry.
+        return (session.sale_move_ids | session.refund_move_ids)._get_reconciled_payments()
