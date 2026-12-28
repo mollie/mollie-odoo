@@ -47,10 +47,15 @@ class PaymentTransaction(models.Model):
             'metadata': metadata,
         }
 
-    def _process_notification_data(self, notification_data):
-        super()._process_notification_data(notification_data)
+    def _process(self, provider_code, payment_data):
+        tx = super()._process(provider_code, payment_data)
 
         # We post process immediately for terminal payments
-        if self.provider_code != 'mollie' or not self.terminal_id or self.payment_method_code != 'pointofsale':
-            return
-        self.filtered(lambda tx: tx.state == 'done')._post_process()
+        tx.filtered(
+            lambda t: t.provider_code == 'mollie'
+            and t.terminal_id
+            and t.payment_method_code == 'pointofsale'
+            and t.state == 'done'
+            and not t.is_post_processed
+        )._post_process()
+        return tx

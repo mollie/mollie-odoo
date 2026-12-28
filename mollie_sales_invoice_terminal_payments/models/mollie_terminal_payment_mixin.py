@@ -51,7 +51,7 @@ class MollieTerminalPaymentMixin(models.AbstractModel):
             for transaction_id in transaction_ids:
                 payment_data = transaction_id._send_api_request('GET', f'/payments/{transaction_id.provider_reference}')
                 if payment_data.get('status') != 'open':
-                    transaction_id.sudo()._handle_notification_data('mollie', payment_data)
+                    transaction_id.sudo()._process('mollie', payment_data)
         return True
 
     def _get_mollie_terminal_payment_context(self):
