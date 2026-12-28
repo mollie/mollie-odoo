@@ -1,0 +1,45 @@
+<?xml version="1.0" encoding="utf-8"?>
+<odoo>
+    <record id="acquirer_form_view_mollie" model="ir.ui.view">
+        <field name="name">payment.provider.form.inherit</field>
+        <field name="model">payment.provider</field>
+        <field name="inherit_id" ref="payment_mollie.payment_provider_form"/>
+        <field name="priority">20</field>
+        <field name="arch" type="xml">
+            <field name="mollie_api_key" position="replace">
+                <field name="mollie_api_key" string="API Key" invisible="code != 'mollie'" required="code == 'mollie' and is_live" widget="password"/>
+                <field name="mollie_api_key_test" invisible="code != 'mollie'" required="code == 'mollie' and not is_live" widget="password"/>
+                <field name="mollie_use_components" invisible="code != 'mollie'"/>
+                <field name="mollie_profile_id" widget="password" invisible="not mollie_use_components or code != 'mollie'" required="code == 'mollie' and mollie_use_components"/>
+                <label string=" " for="mollie_profile_id" invisible="not mollie_use_components or code != 'mollie'"></label>
+                <small class="text-muted" invisible="not mollie_use_components or code != 'mollie'"> Credit card option will not be displayed without profile ID.
+                    <br/>
+                    <b>
+                        <a href="https://www.mollie.com/dashboard/developers/api-keys" target="_new"> Get your API keys <i class="fa fa-arrow-right"></i></a>
+                    </b>
+                </small>
+            </field>
+            <xpath expr="//page[@name='payment_methods']/field[@name='primary_payment_method_ids']" position="after">
+                <div style="white-space: nowrap;" invisible="code != 'mollie'">
+                    <button type="object" name="action_sync_mollie" class="btn btn-sm btn-primary">
+                        <i class="oi" data-icon="refresh"/>
+                        Sync Mollie Methods</button>
+                </div>
+            </xpath>
+            <xpath expr="//group[@name='provider_options']" position="after">
+                <group string="Rounding Adjustment" name="rounding_adjustment"
+                    invisible="code != 'mollie'">
+                    <field name="mollie_rounding_adjustment" />
+                    <field name="rounding_line_description" placeholder="Default: 'Rounding Adjustment'" invisible="not mollie_rounding_adjustment" />
+                    <div colspan="2" class="text-muted small mb-2">
+                        When global rounding is enabled in Odoo, order or invoice totals may differ
+                        from the sum of their lines. Enable this option to add a rounding adjustment
+                        line on the Mollie side so the payment amount matches exactly. No changes
+                        are made in Odoo; the adjustment is handled entirely on the Mollie side.
+                    </div>
+                </group>
+            </xpath>
+        </field>
+    </record>
+
+</odoo>

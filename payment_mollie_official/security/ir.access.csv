@@ -1,0 +1,4 @@
+id,name,model_id,group_id/id,operation,domain
+access_mollie_voucher_line_user,mollie_voucher_line_user,mollie.voucher.line,base.group_user,crud,
+access_mollie_voucher_line_public,mollie_voucher_line_public,mollie.voucher.line,,r,
+access_mollie_sync_wizard_user,access_mollie_sync_wizard,mollie.sync.wizard,base.group_system,crud,
